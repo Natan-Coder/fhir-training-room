@@ -1,0 +1,65 @@
+# Injury generator parameters, v0.2.
+#
+# Calibrated in aggregate from a private injury-report tracker:
+# 374 public injury-report entries, Aug 2025 to Dec 2026. Only coarse aggregates
+# are recorded here. No names, notes, or row-level data.
+#
+# Caveats (also state these in the README):
+# - Durations measure time on the report, not exact recovery.
+# - Of 374 entries: 154 returned, 112 were still on the report, and 108 dropped off
+#   with no return recorded. Only returned injuries give a duration, so ongoing
+#   long absences are under-represented. Treat observed medians as lower bounds.
+#   Correcting this properly (Kaplan-Meier survival estimate) is a planned v0.3 task.
+# - Monthly counts reflect when the tracker was running, not real seasonality,
+#   so incidence and seasonality are NOT calibrated (see "design").
+
+version: 0.2
+
+# Relative weights from observed counts, with hyphen/space label variants merged.
+region_weights:
+  lower_body: 107
+  upper_body: 85
+  undisclosed: 77       # reporting artifact; see notes below
+  other_specific: 82    # many small types, incl. knee (13); mapped by design weights
+  illness: 23
+
+# Recovery time in days, lognormal: days = exp(mu + sigma * Z), Z ~ N(0, 1), rounded.
+# Fitted from observed median and 90th percentile:
+#   mu = ln(median), sigma = ln(p90 / median) / 1.2816
+# Returned counts behind each fit are shown; illness and other_specific are small.
+duration_lognormal:
+  lower_body:     {mu: 2.303, sigma: 1.033}   # median 10,   p90 37.6, n=48
+  upper_body:     {mu: 2.674, sigma: 1.011}   # median 14.5, p90 53,   n=34
+  undisclosed:    {mu: 2.140, sigma: 1.494}   # median 8.5,  p90 57.7, n=38
+  other_specific: {mu: 2.485, sigma: 1.010}   # median 12,   p90 43.8, n=15 (approximate)
+  illness:        {mu: 1.504, sigma: 0.623}   # median 4.5,  p90 10,   n=16 (approximate)
+
+duration_limits_days: {min: 1, max: 200}
+
+# Check: the fitted mixture, weighted by returned counts, reproduces the observed
+# duration buckets (n = 154 returned) to within 5 percentage points in every bucket.
+# Known deviation: it over-produces 0-3 day injuries (about 18% vs 14% observed).
+duration_check_buckets:
+  "0-3": 21
+  "4-7": 38
+  "8-14": 35
+  "15-30": 35
+  "31-60": 13
+  "61+": 12
+
+# Notes on "undisclosed": public reports hide the diagnosis, but a training-room
+# record would not. The generator assigns undisclosed injuries a random region and
+# ICD-10-CM code, but keeps the wider "undisclosed" duration tail.
+
+# Design choices (NOT calibrated from data):
+design:
+  injuries_per_season: 100        # for 8 teams x 22 players; scale with exposure
+  seasonality: flat               # spread by games played, no monthly pattern
+  contact_injuries_start_on: game_day
+  recurrence_probability: 0.05    # same site, after return
+  availability_status_by_days:
+    day_to_day_max: 3
+    out_max: 21
+    ir_min: 22
+  other_specific_code_weights: uniform   # across the ICD-10-CM starter list
+  workload_effect_on_hazard: none        # keep off in v0.x; disclose if added later
